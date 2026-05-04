@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>ТЕТРИС</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Orbitron:wght@400;700;900&display=swap');
+
+:root {
+  --bg: #080c14;
+  --panel: #0d1525;
+  --border: #1e3a5f;
+  --glow-blue: #00d4ff;
+  --glow-purple: #b44fff;
+  --glow-green: #00ff88;
+  --glow-red: #ff4466;
+  --text: #c8e8ff;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+
+body {
+  background: var(--bg);
+  font-family: 'Orbitron', monospace;
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+body::before {
+  content:'';
+  position:fixed; inset:0;
+  background: 
+    radial-gradient(ellipse at 20% 50%, rgba(0,100,255,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 20%, rgba(150,0,255,0.06) 0%, transparent 60%);
+  pointer-events:none;
+}
+
+/* Анимированная сетка */
+body::after {
+  content:'';
+  position:fixed; inset:0;
+  background-image: 
+    linear-gradient(rgba(0,180,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,180,255,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events:none;
+  animation: gridScroll 20s linear infinite;
+}
+@keyframes gridScroll { to { background-position: 0 40px; } }
+
+/* ─── ЭКРАНЫ ─── */
+#screens { width:100%; height:100vh; position:relative; }
+.screen { 
+  display:none; position:absolute; inset:0;
+  flex-direction:column; align-items:center; justify-content:center;
+  gap:0;
+}
+.screen.active { display:flex; }
+
+/* ─── МЕНЮ ─── */
+.logo {
+  font-family:'Press Start 2P', monospace;
+  font-size: clamp(2rem, 6vw, 4.5rem);
+  color: var(--glow-blue);
+  text-shadow: 0 0 20px var(--glow-blue), 0 0 60px rgba(0,180,255,0.4);
+  letter-spacing: 0.2em;
+  margin-bottom: 0.3em;
+  animation: logoPulse 3s ease-in-out infinite;
+}
+@keyframes logoPulse {
+  0%,100% { text-shadow: 0 0 20px var(--glow-blue), 0 0 60px rgba(0,180,255,0.4); }
+  50% { text-shadow: 0 0 40px var(--glow-blue), 0 0 100px rgba(0,180,255,0.6), 0 0 150px rgba(0,100,255,0.2); }
+}
+.logo-sub {
+  font-size: 0.75rem;
+  color: var(--glow-purple);
+  letter-spacing: 0.4em;
+  margin-bottom: 3rem;
+  opacity: 0.8;
+}
+
+.menu-btn {
+  background: transparent;
+  border: 2px solid var(--glow-blue);
+  color: var(--glow-blue);
+  font-family:'Orbitron',monospace;
+  font-size: 1rem;
+  font-weight:700;
+  padding: 0.9em 2.5em;
+  margin: 0.4em;
+  cursor: pointer;
+  letter-spacing: 0.15em;
+  position: relative;
+  transition: all 0.2s;
+  min-width: 300px;
+  clip-path: polygon(8px 0%, 100% 0%, calc(100% - 8px) 100%, 0% 100%);
+}
+.menu-btn::before {
+  content:'';
+  position:absolute; inset:0;
+  background: var(--glow-blue);
+  opacity:0;
+  transition: opacity 0.2s;
+}
+.menu-btn:hover { 
+  color: var(--bg);
+  box-shadow: 0 0 30px var(--glow-blue);
+}
+.menu-btn:hover::before { opacity:1; }
+.menu-btn:hover span { position:relative; z-index:1; }
+.menu-btn span { position:relative; z-index:1; }
+.menu-btn.green { border-color: var(--glow-green); color: var(--glow-green); }
+.menu-btn.green::before { background: var(--glow-green); }
+.menu-btn.green:hover { box-shadow: 0 0 30px var(--glow-green); }
+.menu-btn.purple { border-color: var(--glow-purple); color: var(--glow-purple); }
+.menu-btn.purple::before { background: var(--glow-purple); }
+.menu-btn.purple:hover { box-shadow: 0 0 30px var(--glow-purple); }
+.menu-btn.red { border-color: var(--glow-red); color: var(--glow-red); }
+.menu-btn.red::before { background: var(--glow-red); }
+.menu-btn.red:hover { box-shadow: 0 0 30px var(--glow-red); }
+
+.keys-hint {
+  margin-top: 2rem;
+  font-size: 0.6rem;
+  color: rgba(150,200,255,0.4);
+  letter-spacing: 0.1em;
+  text-align:center;
+}
+
+/* ─── ИГРОВОЙ ЭКРАН ─── */
+#game-screen {
+  flex-direction: row;
+  gap: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.game-panel {
+  display:flex; flex-direction:column; align-items:center;
+  gap: 12px;
+}
+
+.player-label {
+  font-size: 0.65rem;
+  letter-spacing: 0.2em;
+  color: var(--glow-blue);
+  text-shadow: 0 0 10px var(--glow-blue);
+}
+.player-label.p2 { color: var(--glow-purple); text-shadow: 0 0 10px var(--glow-purple); }
+
+canvas {
+  display:block;
+  image-rendering: pixelated;
+}
+
+#canvas1 {
+  border: 2px solid var(--glow-blue);
+  box-shadow: 0 0 20px rgba(0,180,255,0.3), inset 0 0 30px rgba(0,0,0,0.8);
+}
+#canvas2 {
+  border: 2px solid var(--glow-purple);
+  box-shadow: 0 0 20px rgba(180,0,255,0.3), inset 0 0 30px rgba(0,0,0,0.8);
+}
+
+.side-info {
+  display:flex; flex-direction:column; gap:12px;
+  padding: 0 20px;
+  min-width: 120px;
+}
+
+.info-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  text-align:center;
+}
+.info-box .label {
+  font-size: 0.45rem;
+  letter-spacing:0.2em;
+  color: rgba(150,200,255,0.5);
+  margin-bottom:4px;
+}
+.info-box .value {
+  font-size: 1rem;
+  color: var(--glow-green);
+  text-shadow: 0 0 10px var(--glow-green);
+}
+
+.next-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 8px;
+  text-align:center;
+}
+.next-box .label {
+  font-size: 0.45rem;
+  letter-spacing:0.2em;
+  color: rgba(150,200,255,0.5);
+  margin-bottom:6px;
+}
+
+.center-divider {
+  display:flex; flex-direction:column; align-items:center;
+  justify-content:center; gap:16px;
+  padding: 0 16px;
+}
+.vs-text {
+  font-family:'Press Start 2P', monospace;
+  font-size:1.2rem;
+  color: rgba(255,255,255,0.15);
+}
+.center-score {
+  font-size: 0.5rem;
+  letter-spacing:0.1em;
+  color: rgba(150,200,255,0.4);
+  text-align:center;
+}
+
+/* ─── ОВЕРЛЕИ ─── */
+.overlay {
+  display:none;
+  position:fixed; inset:0;
+  background: rgba(0,0,0,0.85);
+  z-index:100;
+  flex-direction:column;
+  align-items:center; justify-content:center;
+  gap:20px;
+  backdrop-filter: blur(4px);
+}
+.overlay.active { display:flex; }
+.overlay-title {
+  font-family:'Press Start 2P',monospace;
+  font-size: 2rem;
+  text-align:center;
+}
+.overlay-sub {
+  font-size:0.7rem;
+  color: rgba(150,200,255,0.6);
+  letter-spacing:0.15em;
+  text-align:center;
+}
+
+/* ─── МУЛЬТИПЛЕР UI ─── */
+.net-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  padding: 30px 40px;
+  text-align:center;
+  max-width: 420px;
+  width:90%;
+}
+.net-title {
+  font-size:0.7rem;
+  letter-spacing:0.2em;
+  color: var(--glow-blue);
+  margin-bottom:20px;
+}
+.ip-display {
+  font-size:1.1rem;
+  color: var(--glow-green);
+  text-shadow: 0 0 10px var(--glow-green);
+  background: rgba(0,255,136,0.05);
+  border: 1px solid rgba(0,255,136,0.3);
+  padding: 10px 20px;
+  margin: 10px 0;
+  letter-spacing:0.1em;
+}
+.net-input {
+  background: rgba(0,180,255,0.05);
+  border: 2px solid var(--glow-blue);
+  color: var(--glow-blue);
+  font-family:'Orbitron',monospace;
+  font-size:1rem;
+  padding: 10px 16px;
+  width:100%;
+  outline:none;
+  letter-spacing:0.1em;
+  margin: 10px 0;
+}
+.net-status {
+  font-size:0.6rem;
+  letter-spacing:0.15em;
+  margin-top:10px;
+  min-height:1.5em;
+}
+.net-status.ok { color: var(--glow-green); }
+.net-status.err { color: var(--glow-red); }
+.net-status.wait { color: var(--glow-blue); animation: blink 1s step-end infinite; }
+@keyframes blink { 50% { opacity:0; } }
+
+/* ─── GAMEOVER ─── */
+.gameover-scores {
+  display:flex; gap:40px; margin:10px 0;
+}
+.go-score {
+  text-align:center;
+  padding:16px 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.go-score .name { font-size:0.5rem; letter-spacing:0.15em; margin-bottom:8px; opacity:0.6; }
+.go-score .val { font-size:1.4rem; }
+.winner-text {
+  font-family:'Press Start 2P',monospace;
+  font-size:1.4rem;
+  animation: winPulse 1s ease-in-out infinite;
+}
+@keyframes winPulse {
+  0%,100% { transform:scale(1); }
+  50% { transform:scale(1.05); }
+}
+
+/* ─── ПАУЗА ─── */
+#pause-overlay .overlay-title { color: var(--glow-blue); }
+
+/* ─── AI бот статус ─── */
+.bot-badge {
+  font-size:0.45rem;
+  letter-spacing:0.1em;
+  color: var(--glow-purple);
+  border: 1px solid var(--glow-purple);
+  padding:2px 8px;
+  opacity:0.7;
+}
+
+/* Частицы */
+.particle {
+  position:fixed;
+  width:4px; height:4px;
+  border-radius:50%;
+  pointer-events:none;
+  animation: particleFly 0.8s ease-out forwards;
+}
+@keyframes particleFly {
+  0% { opacity:1; transform:translate(0,0) scale(1); }
+  100% { opacity:0; transform:translate(var(--dx),var(--dy)) scale(0); }
+}
+</style>
+</head>
+<body>
+
+<div id="screens">
+
+  <!-- ─── ГЛАВНОЕ МЕНЮ ─── -->
+  <div id="menu-screen" class="screen active">
+    <div class="logo">ТЕТРИС</div>
+    <div class="logo-sub">ARENA EDITION</div>
+    <button class="menu-btn" onclick="startSolo()"><span>▶  ОДИНОЧНАЯ</span></button>
+    <button class="menu-btn green" onclick="showBotMenu()"><span>🤖  ПРОТИВ БОТА</span></button>
+    <button class="menu-btn purple" onclick="showHostMenu()"><span>📡  ХОСТ (создать игру)</span></button>
+    <button class="menu-btn purple" onclick="showJoinMenu()"><span>🔗  ПОДКЛЮЧИТЬСЯ</span></button>
+    <div class="keys-hint">
+      ← → — двигать &nbsp;|&nbsp; ↑ — повернуть &nbsp;|&nbsp; ↓ — ускорить &nbsp;|&nbsp; ПРОБЕЛ — сброс &nbsp;|&nbsp; P — пауза
+    </div>
+  </div>
+
+  <!-- ─── МЕНЮ БОТА ─── -->
+  <div id="bot-menu-screen" class="screen">
+    <div class="logo" style="font-size:2rem">ПРОТИВ БОТА</div>
+    <div class="logo-sub" style="margin-bottom:1.5rem">ВЫБЕРИ СЛОЖНОСТЬ</div>
+    <button class="menu-btn green" onclick="startVsBot(1)"><span>😴  ЛЁГКИЙ</span></button>
+    <button class="menu-btn" onclick="startVsBot(2)"><span>😐  СРЕДНИЙ</span></button>
+    <button class="menu-btn purple" onclick="startVsBot(3)"><span>😤  СЛОЖНЫЙ</span></button>
+    <button class="menu-btn red" onclick="startVsBot(4)"><span>💀  НЕВОЗМОЖНЫЙ</span></button>
+    <button class="menu-btn" style="margin-top:1rem;min-width:200px" onclick="showScreen('menu-screen')"><span>← НАЗАД</span></button>
+  </div>
+
+  <!-- ─── ХОСТ МЕНЮ ─── -->
+  <div id="host-menu-screen" class="screen">
+    <div class="net-box">
+      <div class="net-title">📡 СОЗДАТЬ ИГРУ</div>
+      <div style="font-size:0.55rem;opacity:0.6;margin-bottom:12px">Отправь этот код другу:</div>
+      <div class="ip-display" id="room-code-display">---</div>
+      <div class="net-status wait" id="host-status">Ожидание подключения...</div>
+      <div style="font-size:0.5rem;opacity:0.4;margin-top:12px;line-height:1.8">
+        Работает через интернет автоматически<br>
+        Не нужен Radmin или VPN!
+      </div>
+    </div>
+    <button class="menu-btn red" style="margin-top:16px;min-width:200px" onclick="cancelHost()"><span>← ОТМЕНА</span></button>
+  </div>
+
+  <!-- ─── JOIN МЕНЮ ─── -->
+  <div id="join-menu-screen" class="screen">
+    <div class="net-box">
+      <div class="net-title">🔗 ПОДКЛЮЧИТЬСЯ</div>
+      <div style="font-size:0.55rem;opacity:0.6;margin-bottom:8px">Введи код от друга:</div>
+      <input class="net-input" id="room-code-input" placeholder="Введи код комнаты" maxlength="6"
+             style="text-align:center;text-transform:uppercase;font-size:1.2rem;letter-spacing:0.3em">
+      <button class="menu-btn green" style="margin-top:12px;min-width:100%" onclick="joinRoom()"><span>ПОДКЛЮЧИТЬСЯ</span></button>
+      <div class="net-status" id="join-status"></div>
+    </div>
+    <button class="menu-btn" style="margin-top:12px;min-width:200px" onclick="cancelJoin()"><span>← НАЗАД</span></button>
+  </div>
+
+  <!-- ─── ИГРОВОЙ ЭКРАН ─── -->
+  <div id="game-screen" class="screen">
+    <!-- Левая панель (Игрок 1) -->
+    <div class="game-panel" id="panel1">
+      <div class="player-label" id="p1-label">ИГРОК 1</div>
+      <canvas id="canvas1" width="200" height="400"></canvas>
+      <div class="side-info" style="flex-direction:row;gap:8px">
+        <div class="info-box">
+          <div class="label">СЧЁТ</div>
+          <div class="value" id="score1">0</div>
+        </div>
+        <div class="info-box">
+          <div class="label">ЛИНИЙ</div>
+          <div class="value" id="lines1">0</div>
+        </div>
+        <div class="info-box">
+          <div class="label">УР</div>
+          <div class="value" id="level1">1</div>
+        </div>
+      </div>
+      <div class="next-box" id="next-box1">
+        <div class="label">СЛЕДУЮЩИЙ</div>
+        <canvas id="next1" width="80" height="80"></canvas>
+      </div>
+    </div>
+
+    <!-- Центр -->
+    <div class="center-divider">
+      <div class="vs-text" id="vs-label">VS</div>
+      <div class="center-score" id="wins-display"></div>
+      <div style="height:20px"></div>
+    </div>
+
+    <!-- Правая панель (Игрок 2 / Бот / Онлайн) -->
+    <div class="game-panel" id="panel2">
+      <div class="player-label p2" id="p2-label">ИГРОК 2</div>
+      <canvas id="canvas2" width="200" height="400"></canvas>
+      <div class="side-info" style="flex-direction:row;gap:8px">
+        <div class="info-box">
+          <div class="label">СЧЁТ</div>
+          <div class="value" id="score2" style="color:var(--glow-purple);text-shadow:0 0 10px var(--glow-purple)">0</div>
+        </div>
+        <div class="info-box">
+          <div class="label">ЛИНИЙ</div>
+          <div class="value" id="lines2" style="color:var(--glow-purple);text-shadow:0 0 10px var(--glow-purple)">0</div>
+        </div>
+        <div class="info-box">
+          <div class="label">УР</div>
+          <div class="value" id="level2" style="color:var(--glow-purple);text-shadow:0 0 10px var(--glow-purple)">1</div>
+        </div>
+      </div>
+      <div class="next-box" id="next-box2">
+        <div class="label">СЛЕДУЮЩИЙ</div>
+        <canvas id="next2" width="80" height="80"></canvas>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ─── ОВЕРЛЕИ ─── -->
+<div class="overlay" id="pause-overlay">
+  <div class="overlay-title" style="color:var(--glow-blue)">ПАУЗА</div>
+  <div class="overlay-sub">НАЖМИ P ДЛЯ ПРОДОЛЖЕНИЯ</div>
+  <button class="menu-btn" onclick="resumeGame()"><span>▶ ПРОДОЛЖИТЬ</span></button>
+  <button class="menu-btn red" onclick="quitToMenu()"><span>✕ ВЫХОД В МЕНЮ</span></button>
+</div>
+
+<div class="overlay" id="gameover-overlay">
+  <div class="winner-text" id="winner-text" style="color:var(--glow-green)">ПОБЕДА!</div>
+  <div class="gameover-scores" id="go-scores"></div>
+  <div class="overlay-sub" id="go-sub"></div>
+  <button class="menu-btn green" onclick="restartGame()"><span>🔄 СНОВА</span></button>
+  <button class="menu-btn red" onclick="quitToMenu()"><span>✕ МЕНЮ</span></button>
+</div>
+
+<div class="overlay" id="countdown-overlay" style="background:rgba(0,0,0,0.92)">
+  <div class="overlay-title" id="countdown-num" style="color:var(--glow-green);font-size:5rem"></div>
+  <div class="overlay-sub">ПРИГОТОВЬСЯ!</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  КОНСТАНТЫ
+// ═══════════════════════════════════════════════════════
+const COLS = 10, ROWS = 20;
+const CELL = 20; // пиксели на клетку
+const COLORS = [
+  null,
+  '#00d4ff', // I — cyan
+  '#f7c948', // O — yellow
+  '#b44fff', // T — purple
+  '#00ff88', // S — green
+  '#ff4466', // Z — red
+  '#4488ff', // J — blue
+  '#ff8800', // L — orange
+];
+const PIECES = [
+  null,
+  [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]], // I
+  [[2,2],[2,2]],                               // O
+  [[0,3,0],[3,3,3],[0,0,0]],                   // T
+  [[0,4,4],[4,4,0],[0,0,0]],                   // S
+  [[5,5,0],[0,5,5],[0,0,0]],                   // Z
+  [[6,0,0],[6,6,6],[0,0,0]],                   // J
+  [[0,0,7],[7,7,7],[0,0,0]],                   // L
+];
+
+// ═══════════════════════════════════════════════════════
+//  УТИЛИТЫ
+// ═══════════════════════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function showOverlay(id) { document.getElementById(id).classList.add('active'); }
+function hideOverlay(id) { document.getElementById(id).classList.remove('active'); }
+
+function rand(min, max) { return Math.floor(Math.random()*(max-min+1))+min; }
+
+function spawnParticles(x, y, color, count=12) {
+  for(let i=0; i<count; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const angle = (i/count)*Math.PI*2;
+    const dist = rand(30,80);
+    p.style.cssText = `left:${x}px;top:${y}px;background:${color};--dx:${Math.cos(angle)*dist}px;--dy:${Math.sin(angle)*dist}px`;
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(), 800);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  ИГРОВОЕ СОСТОЯНИЕ
+// ═══════════════════════════════════════════════════════
+let gameMode = 'solo'; // solo | bot | host | join
+let paused = false;
+let gameOver = false;
+let botLevel = 2;
+let wins = {p1:0, p2:0};
+
+// Два игровых поля
+const games = [null, null];
+
+class TetrisGame {
+  constructor(canvasId, nextId, isBot=false, botLvl=2) {
+    this.canvas = document.getElementById(canvasId);
+    this.ctx = this.canvas.getContext('2d');
+    this.nextCanvas = document.getElementById(nextId);
+    this.nextCtx = this.nextCanvas.getContext('2d');
+    this.isBot = isBot;
+    this.botLevel = botLvl;
+    this.reset();
+  }
+
+  reset() {
+    this.board = Array.from({length:ROWS}, ()=>new Array(COLS).fill(0));
+    this.score = 0;
+    this.lines = 0;
+    this.level = 1;
+    this.piece = null;
+    this.next = this.randomPiece();
+    this.gameOver = false;
+    this.dropCounter = 0;
+    this.dropInterval = 800;
+    this.lockDelay = 0;
+    this.botTimer = 0;
+    this.botTarget = null;
+    this.clearAnim = [];
+    this.garbageQueue = 0;
+    this.spawn();
+  }
+
+  randomPiece() {
+    const id = rand(1,7);
+    return { id, shape: PIECES[id].map(r=>[...r]), x:3, y:0, color:COLORS[id] };
+  }
+
+  spawn() {
+    this.piece = { ...this.next, x:3, y:0, shape: this.next.shape.map(r=>[...r]) };
+    this.next = this.randomPiece();
+    if(this.collides(this.piece, 0, 0)) {
+      this.gameOver = true;
+    }
+  }
+
+  rotate(piece, dir=1) {
+    const rows = piece.shape.length, cols = piece.shape[0].length;
+    const rotated = Array.from({length:cols}, (_,i) =>
+      Array.from({length:rows}, (_,j) =>
+        dir===1 ? piece.shape[rows-1-j][i] : piece.shape[j][cols-1-i]
+      )
+    );
+    return rotated;
+  }
+
+  collides(piece, dx=0, dy=0, shape=null) {
+    const s = shape || piece.shape;
+    for(let r=0; r<s.length; r++)
+      for(let c=0; c<s[r].length; c++)
+        if(s[r][c]) {
+          const nx = piece.x+c+dx, ny = piece.y+r+dy;
+          if(nx<0||nx>=COLS||ny>=ROWS) return true;
+          if(ny>=0 && this.board[ny][nx]) return true;
+        }
+    return false;
+  }
+
+  hardDrop() {
+    let dy=0;
+    while(!this.collides(this.piece, 0, dy+1)) dy++;
+    this.piece.y += dy;
+    this.score += dy*2;
+    this.lock();
+  }
+
+  lock() {
+    const p = this.piece;
+    p.shape.forEach((row,r) => row.forEach((v,c) => {
+      if(v && p.y+r>=0) this.board[p.y+r][p.x+c] = p.id;
+    }));
+    this.clearLines();
+    if(!this.gameOver) this.spawn();
+  }
+
+  clearLines() {
+    let cleared = 0;
+    const clearIdx = [];
+    for(let r=ROWS-1; r>=0; r--) {
+      if(this.board[r].every(v=>v)) { clearIdx.push(r); cleared++; }
+    }
+    if(!cleared) return;
+
+    // Анимация
+    clearIdx.forEach(r => {
+      this.clearAnim.push({row:r, t:0});
+    });
+
+    setTimeout(()=>{
+      clearIdx.sort((a,b)=>b-a);
+      clearIdx.forEach(r => {
+        this.board.splice(r,1);
+        this.board.unshift(new Array(COLS).fill(0));
+      });
+      // Мусор в сторону противника
+      if(cleared>=2) sendGarbage(this, cleared-1);
+    }, 150);
+
+    const pts = [0,100,300,500,800];
+    this.score += (pts[cleared]||1000) * this.level;
+    this.lines += cleared;
+    this.level = Math.floor(this.lines/10)+1;
+    this.dropInterval = Math.max(80, 800 - (this.level-1)*70);
+
+    // Частицы
+    const rect = this.canvas.getBoundingClientRect();
+    spawnParticles(rect.left+rect.width/2, rect.top+rect.height*0.6, this.piece?.color||'#00ff88', cleared*8);
+  }
+
+  addGarbage(lines) {
+    for(let i=0; i<lines; i++) {
+      this.board.shift();
+      const gap = rand(0, COLS-1);
+      const row = new Array(COLS).fill(8); // серый мусор
+      row[gap] = 0;
+      this.board.push(row);
+    }
+  }
+
+  ghostY() {
+    let dy=0;
+    while(!this.collides(this.piece,0,dy+1)) dy++;
+    return this.piece.y+dy;
+  }
+
+  update(dt) {
+    if(this.gameOver) return;
+
+    this.dropCounter += dt;
+    if(this.dropCounter >= this.dropInterval) {
+      this.dropCounter = 0;
+      if(!this.collides(this.piece,0,1)) {
+        this.piece.y++;
+      } else {
+        this.lock();
+      }
+    }
+
+    if(this.garbageQueue>0 && this.dropCounter<100) {
+      this.addGarbage(this.garbageQueue);
+      this.garbageQueue = 0;
+    }
+
+    if(this.isBot) this.botUpdate(dt);
+  }
+
+  // ─── БОТ ───
+  botUpdate(dt) {
+    const delays = [700, 350, 150, 50]; // по уровням
+    this.botTimer += dt;
+    if(this.botTimer < delays[this.botLevel-1]) return;
+    this.botTimer = 0;
+
+    if(!this.botTarget) this.botTarget = this.bestMove();
+
+    if(this.botTarget) {
+      const {targetX, targetRot, shape} = this.botTarget;
+      // Повернуть
+      const currRot = this.rotCount(this.piece.shape);
+      if(currRot !== targetRot % 4) {
+        const rotated = this.rotate(this.piece);
+        if(!this.collides({...this.piece, shape:rotated})) {
+          this.piece.shape = rotated;
+        }
+      } else {
+        // Двигать к цели
+        if(this.piece.x < targetX && !this.collides(this.piece,1,0)) this.piece.x++;
+        else if(this.piece.x > targetX && !this.collides(this.piece,-1,0)) this.piece.x--;
+        else {
+          // Дошли — дроп
+          this.hardDrop();
+          this.botTarget = null;
+          // На лёгком уровне иногда делает ошибки
+          if(this.botLevel===1 && Math.random()<0.3) this.botTarget = null;
+        }
+      }
+    }
+  }
+
+  rotCount(shape) {
+    // Упрощённо — считаем хэш формы
+    return shape.flat().join('');
+  }
+
+  bestMove() {
+    let best = null, bestScore = -Infinity;
+    const piece = this.piece;
+    let shape = piece.shape.map(r=>[...r]);
+
+    for(let rot=0; rot<4; rot++) {
+      for(let x=-(shape[0].length); x<=COLS; x++) {
+        const test = {id:piece.id, shape:shape.map(r=>[...r]), x, y:piece.y, color:piece.color};
+        if(this.collides(test,0,0)) continue;
+        // Опустить
+        let dy=0;
+        while(!this.collides(test,0,dy+1)) dy++;
+        test.y += dy;
+        // Оценить доску
+        const score = this.evalBoard(test);
+        if(score > bestScore) {
+          bestScore = score;
+          best = {targetX:x, targetRot:rot, shape:shape.map(r=>[...r])};
+        }
+      }
+      shape = this.rotate({shape}).map ? this.rotate({shape}) : shape;
+    }
+    return best;
+  }
+
+  rotate(p) {
+    const shape = p.shape || p;
+    const rows=shape.length, cols=shape[0].length;
+    return Array.from({length:cols},(_,i)=>Array.from({length:rows},(_,j)=>shape[rows-1-j][i]));
+  }
+
+  evalBoard(testPiece) {
+    // Симулируем доску
+    const board = this.board.map(r=>[...r]);
+    testPiece.shape.forEach((row,r)=>row.forEach((v,c)=>{
+      if(v && testPiece.y+r>=0 && testPiece.y+r<ROWS && testPiece.x+c>=0 && testPiece.x+c<COLS)
+        board[testPiece.y+r][testPiece.x+c] = testPiece.id;
+    }));
+
+    let score = 0;
+    // Чистые линии — хорошо
+    let cleared=0;
+    board.forEach(row=>{ if(row.every(v=>v)) cleared++; });
+    score += cleared*100;
+    // Высота — плохо
+    let totalHeight=0, maxHeight=0;
+    for(let c=0;c<COLS;c++) {
+      let h=0;
+      for(let r=0;r<ROWS;r++) if(board[r][c]) { h=ROWS-r; break; }
+      totalHeight+=h; maxHeight=Math.max(maxHeight,h);
+    }
+    score -= totalHeight*0.5;
+    score -= maxHeight*2;
+    // Дырки — очень плохо
+    let holes=0;
+    for(let c=0;c<COLS;c++) {
+      let block=false;
+      for(let r=0;r<ROWS;r++) {
+        if(board[r][c]) block=true;
+        else if(block) holes++;
+      }
+    }
+    score -= holes*8;
+    // Неровность — плохо
+    let bumps=0;
+    const heights=[];
+    for(let c=0;c<COLS;c++) {
+      let h=0;
+      for(let r=0;r<ROWS;r++) if(board[r][c]) { h=ROWS-r; break; }
+      heights.push(h);
+    }
+    for(let c=0;c<COLS-1;c++) bumps+=Math.abs(heights[c]-heights[c+1]);
+    score -= bumps*0.4;
+    return score;
+  }
+
+  draw() {
+    const ctx = this.ctx;
+    const W = this.canvas.width, H = this.canvas.height;
+    ctx.fillStyle = '#08101e';
+    ctx.fillRect(0,0,W,H);
+
+    // Сетка
+    ctx.strokeStyle = 'rgba(30,60,100,0.4)';
+    ctx.lineWidth = 0.5;
+    for(let r=0;r<ROWS;r++) {
+      for(let c=0;c<COLS;c++) {
+        ctx.strokeRect(c*CELL, r*CELL, CELL, CELL);
+      }
+    }
+
+    // Доска
+    this.board.forEach((row,r)=>row.forEach((v,c)=>{
+      if(v) this.drawCell(ctx, c, r, COLORS[v]||'#666', v===8);
+    }));
+
+    // Анимация очистки
+    this.clearAnim = this.clearAnim.filter(a => {
+      a.t += 16;
+      ctx.fillStyle = `rgba(255,255,200,${1-a.t/200})`;
+      ctx.fillRect(0, a.row*CELL, COLS*CELL, CELL);
+      return a.t < 200;
+    });
+
+    // Призрак
+    if(this.piece && !this.gameOver) {
+      const gy = this.ghostY();
+      this.piece.shape.forEach((row,r)=>row.forEach((v,c)=>{
+        if(v) {
+          ctx.strokeStyle = this.piece.color+'55';
+          ctx.lineWidth = 1;
+          ctx.strokeRect((this.piece.x+c)*CELL+1, (gy+r)*CELL+1, CELL-2, CELL-2);
+        }
+      }));
+    }
+
+    // Текущая фигура
+    if(this.piece && !this.gameOver) {
+      this.piece.shape.forEach((row,r)=>row.forEach((v,c)=>{
+        if(v) this.drawCell(ctx, this.piece.x+c, this.piece.y+r, this.piece.color);
+      }));
+    }
+
+    // Game over затемнение
+    if(this.gameOver) {
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillRect(0,0,W,H);
+    }
+
+    // Следующая фигура
+    this.drawNext();
+  }
+
+  drawCell(ctx, c, r, color, gray=false) {
+    if(c<0||c>=COLS||r<0||r>=ROWS) return;
+    const x=c*CELL, y=r*CELL;
+    if(gray) {
+      ctx.fillStyle = '#333';
+      ctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+      return;
+    }
+    // Основной цвет
+    ctx.fillStyle = color;
+    ctx.fillRect(x+1,y+1,CELL-2,CELL-2);
+    // Блик (светлее сверху-слева)
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.fillRect(x+1,y+1,CELL-2,3);
+    ctx.fillRect(x+1,y+1,3,CELL-2);
+    // Тень (темнее снизу-справа)
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(x+1,y+CELL-4,CELL-2,3);
+    ctx.fillRect(x+CELL-4,y+1,3,CELL-2);
+    // Свечение
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = color+'88';
+    ctx.fillRect(x+2,y+2,CELL-4,CELL-4);
+    ctx.shadowBlur = 0;
+  }
+
+  drawNext() {
+    const ctx = this.nextCtx;
+    const W = this.nextCanvas.width, H = this.nextCanvas.height;
+    ctx.fillStyle = '#08101e';
+    ctx.fillRect(0,0,W,H);
+    if(!this.next) return;
+    const s = this.next.shape;
+    const rows=s.length, cols=s[0].length;
+    const cellSize = Math.min(16, Math.floor(Math.min(W/cols, H/rows)*0.9));
+    const ox = (W - cols*cellSize)/2;
+    const oy = (H - rows*cellSize)/2;
+    s.forEach((row,r)=>row.forEach((v,c)=>{
+      if(v) {
+        const x=ox+c*cellSize, y=oy+r*cellSize;
+        ctx.fillStyle = this.next.color;
+        ctx.fillRect(x+1,y+1,cellSize-2,cellSize-2);
+        ctx.fillStyle='rgba(255,255,255,0.2)';
+        ctx.fillRect(x+1,y+1,cellSize-2,2);
+        ctx.shadowColor=this.next.color; ctx.shadowBlur=6;
+        ctx.fillStyle=this.next.color+'88';
+        ctx.fillRect(x+2,y+2,cellSize-4,cellSize-4);
+        ctx.shadowBlur=0;
+      }
+    }));
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  МУСОР МЕЖДУ ИГРОКАМИ
+// ═══════════════════════════════════════════════════════
+function sendGarbage(fromGame, lines) {
+  if(gameMode==='solo') return;
+  const target = fromGame === games[0] ? games[1] : games[0];
+  if(target && !target.gameOver) target.garbageQueue += lines;
+  if(gameMode==='host') netSend({type:'garbage', lines});
+  if(gameMode==='join') netSend({type:'garbage', lines});
+}
+
+// ═══════════════════════════════════════════════════════
+//  УПРАВЛЕНИЕ
+// ═══════════════════════════════════════════════════════
+let keys = {};
+document.addEventListener('keydown', e => {
+  if(keys[e.code]) return;
+  keys[e.code] = true;
+
+  if(!document.getElementById('game-screen').classList.contains('active')) return;
+
+  if(e.code==='KeyP' || e.code==='Escape') {
+    togglePause(); return;
+  }
+  if(paused || gameOver) return;
+
+  const g = games[0];
+  if(!g || g.gameOver) return;
+
+  switch(e.code) {
+    case 'ArrowLeft':  if(!g.collides(g.piece,-1,0)) g.piece.x--; break;
+    case 'ArrowRight': if(!g.collides(g.piece,1,0)) g.piece.x++; break;
+    case 'ArrowDown':  
+      if(!g.collides(g.piece,0,1)) { g.piece.y++; g.score+=1; }
+      break;
+    case 'ArrowUp': {
+      const rot = g.rotate(g.piece);
+      const kicks = [0,-1,1,-2,2];
+      for(const kick of kicks) {
+        if(!g.collides({...g.piece,shape:rot},kick,0)) {
+          g.piece.shape=rot; g.piece.x+=kick; break;
+        }
+      }
+      break;
+    }
+    case 'Space': e.preventDefault(); g.hardDrop(); break;
+    case 'KeyZ': {
+      const rot = g.rotate(g.piece, -1);
+      if(!g.collides({...g.piece,shape:rot})) g.piece.shape=rot;
+      break;
+    }
+  }
+  e.preventDefault();
+});
+document.addEventListener('keyup', e => { keys[e.code]=false; });
+
+// ═══════════════════════════════════════════════════════
+//  ИГРОВОЙ ЦИКЛ
+// ═══════════════════════════════════════════════════════
+let lastTime = 0;
+let animId = null;
+
+function gameLoop(ts) {
+  const dt = ts - lastTime; lastTime = ts;
+  if(!paused && !gameOver) {
+    games.forEach(g => g && g.update(dt));
+    // Обновить UI
+    updateHUD();
+    // Проверить конец
+    checkGameOver();
+    // Отправить состояние онлайн
+    if((gameMode==='host'||gameMode==='join') && peer) {
+      netSendState();
+    }
+  }
+  games.forEach(g => g && g.draw());
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function updateHUD() {
+  const g1=games[0], g2=games[1];
+  if(g1) {
+    document.getElementById('score1').textContent = g1.score;
+    document.getElementById('lines1').textContent = g1.lines;
+    document.getElementById('level1').textContent = g1.level;
+  }
+  if(g2) {
+    document.getElementById('score2').textContent = g2.score;
+    document.getElementById('lines2').textContent = g2.lines;
+    document.getElementById('level2').textContent = g2.level;
+  }
+}
+
+function checkGameOver() {
+  const g1=games[0], g2=games[1];
+  if(!g1) return;
+
+  if(gameMode==='solo' && g1.gameOver) {
+    triggerGameOver('solo');
+    return;
+  }
+  if(g1.gameOver || (g2 && g2.gameOver)) {
+    const p1lost = g1.gameOver;
+    triggerGameOver(p1lost ? 'p2' : 'p1');
+  }
+}
+
+function triggerGameOver(winner) {
+  gameOver = true;
+  const g1=games[0], g2=games[1];
+
+  let winText='', winColor='';
+  if(winner==='solo') {
+    winText='ИГРА ОКОНЧЕНА'; winColor='var(--glow-red)';
+  } else if(winner==='p1') {
+    wins.p1++;
+    winText = (gameMode==='bot') ? 'ТЫ ПОБЕДИЛ!' : 'ИГРОК 1 ПОБЕДИЛ!';
+    winColor='var(--glow-blue)';
+  } else {
+    wins.p2++;
+    winText = (gameMode==='bot') ? 'БОТ ПОБЕДИЛ!' : 'ИГРОК 2 ПОБЕДИЛ!';
+    winColor = (gameMode==='bot') ? 'var(--glow-red)' : 'var(--glow-purple)';
+  }
+
+  const wt = document.getElementById('winner-text');
+  wt.textContent = winText; wt.style.color = winColor;
+
+  const gs = document.getElementById('go-scores');
+  if(gameMode==='solo') {
+    gs.innerHTML = `
+      <div class="go-score">
+        <div class="name">СЧЁТ</div>
+        <div class="val" style="color:var(--glow-green)">${g1.score}</div>
+      </div>
+      <div class="go-score">
+        <div class="name">ЛИНИЙ</div>
+        <div class="val">${g1.lines}</div>
+      </div>
+      <div class="go-score">
+        <div class="name">УРОВЕНЬ</div>
+        <div class="val">${g1.level}</div>
+      </div>`;
+    document.getElementById('go-sub').textContent = '';
+  } else {
+    const p2name = gameMode==='bot' ? 'БОТ' : 'ИГРОК 2';
+    gs.innerHTML = `
+      <div class="go-score">
+        <div class="name" style="color:var(--glow-blue)">ИГРОК 1</div>
+        <div class="val" style="color:var(--glow-blue)">${g1.score}</div>
+      </div>
+      <div class="go-score">
+        <div class="name" style="color:var(--glow-purple)">${p2name}</div>
+        <div class="val" style="color:var(--glow-purple)">${g2?g2.score:0}</div>
+      </div>`;
+    document.getElementById('go-sub').textContent = `ПОБЕДЫ: ${wins.p1} — ${wins.p2}`;
+  }
+
+  showOverlay('gameover-overlay');
+}
+
+// ═══════════════════════════════════════════════════════
+//  ЗАПУСК РЕЖИМОВ
+// ═══════════════════════════════════════════════════════
+function startCountdown(cb) {
+  showOverlay('countdown-overlay');
+  const num = document.getElementById('countdown-num');
+  let n=3;
+  num.textContent=n;
+  const iv = setInterval(()=>{
+    n--;
+    if(n>0) num.textContent=n;
+    else { clearInterval(iv); hideOverlay('countdown-overlay'); cb(); }
+  },1000);
+}
+
+function startGame(mode) {
+  gameMode = mode;
+  gameOver = false;
+  paused = false;
+  showScreen('game-screen');
+
+  // Скрыть/показать правую панель
+  const panel2 = document.getElementById('panel2');
+  const vsLabel = document.getElementById('vs-label');
+
+  if(mode==='solo') {
+    panel2.style.display='none';
+    vsLabel.style.display='none';
+    games[0] = new TetrisGame('canvas1','next1');
+    games[1] = null;
+    document.getElementById('p1-label').textContent='ИГРОК 1';
+    document.getElementById('wins-display').textContent='';
+  } else {
+    panel2.style.display='flex';
+    vsLabel.style.display='flex';
+  }
+}
+
+function startSolo() {
+  startGame('solo');
+  startCountdown(()=>{ if(animId) cancelAnimationFrame(animId); lastTime=performance.now(); animId=requestAnimationFrame(gameLoop); });
+}
+
+function showBotMenu() { showScreen('bot-menu-screen'); }
+
+function startVsBot(level) {
+  botLevel = level;
+  startGame('bot');
+  games[0] = new TetrisGame('canvas1','next1');
+  games[1] = new TetrisGame('canvas2','next2', true, level);
+  document.getElementById('p1-label').textContent='ИГРОК 1';
+  document.getElementById('p2-label').innerHTML='БОТ <span class="bot-badge">AI</span>';
+  document.getElementById('wins-display').textContent=`Победы: ${wins.p1} — ${wins.p2}`;
+  startCountdown(()=>{ if(animId) cancelAnimationFrame(animId); lastTime=performance.now(); animId=requestAnimationFrame(gameLoop); });
+}
+
+function restartGame() {
+  hideOverlay('gameover-overlay');
+  if(gameMode==='solo') { startSolo(); return; }
+  if(gameMode==='bot') { startVsBot(botLevel); return; }
+  // Онлайн — оба перезапускают
+  if(gameMode==='host'||gameMode==='join') {
+    netSend({type:'restart'});
+    doNetRestart();
+  }
+}
+
+function doNetRestart() {
+  hideOverlay('gameover-overlay');
+  games[0].reset(); games[1].reset();
+  gameOver=false; paused=false;
+  startCountdown(()=>{ lastTime=performance.now(); });
+}
+
+function togglePause() {
+  paused = !paused;
+  if(paused) showOverlay('pause-overlay');
+  else hideOverlay('pause-overlay');
+}
+function resumeGame() { togglePause(); }
+function quitToMenu() {
+  hideOverlay('pause-overlay'); hideOverlay('gameover-overlay'); hideOverlay('countdown-overlay');
+  if(animId) cancelAnimationFrame(animId); animId=null;
+  gameOver=true; paused=false;
+  showScreen('menu-screen');
+  if(conn) { conn.close(); conn=null; }
+  if(peer) { peer.destroy(); peer=null; }
+}
+
+// ═══════════════════════════════════════════════════════
+//  МУЛЬТИПЛЕР (PeerJS — P2P через интернет, без сервера)
+// ═══════════════════════════════════════════════════════
+let peer = null;
+let conn = null;
+let isHost = false;
+
+function loadPeerJS(cb) {
+  if(window.Peer) { cb(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+  s.onload = cb;
+  s.onerror = () => {
+    document.getElementById('host-status').textContent = '❌ Нет интернета для мультиплера';
+    document.getElementById('host-status').className = 'net-status err';
+  };
+  document.body.appendChild(s);
+}
+
+function genCode() {
+  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join('');
+}
+
+function showHostMenu() {
+  showScreen('host-menu-screen');
+  document.getElementById('room-code-display').textContent='...';
+  document.getElementById('host-status').textContent='Загрузка...';
+  document.getElementById('host-status').className='net-status wait';
+
+  loadPeerJS(()=>{
+    if(peer) peer.destroy();
+    isHost=true;
+    const code = genCode();
+    document.getElementById('room-code-display').textContent=code;
+    peer = new Peer('tetris-'+code, {debug:0});
+    peer.on('open',()=>{
+      document.getElementById('host-status').textContent='Ожидание подключения...';
+      document.getElementById('host-status').className='net-status wait';
+    });
+    peer.on('connection', c=>{
+      conn=c;
+      document.getElementById('host-status').textContent='✓ Игрок подключился!';
+      document.getElementById('host-status').className='net-status ok';
+      setupConn();
+      setTimeout(()=>startNetGame('host'), 1000);
+    });
+    peer.on('error', e=>{
+      document.getElementById('host-status').textContent='Ошибка: '+e.type;
+      document.getElementById('host-status').className='net-status err';
+    });
+  });
+}
+
+function cancelHost() {
+  if(peer) { peer.destroy(); peer=null; }
+  conn=null;
+  showScreen('menu-screen');
+}
+
+function showJoinMenu() {
+  showScreen('join-menu-screen');
+  document.getElementById('join-status').textContent='';
+  document.getElementById('join-status').className='net-status';
+  document.getElementById('room-code-input').value='';
+}
+
+function joinRoom() {
+  const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+  if(code.length<4) {
+    document.getElementById('join-status').textContent='Введи код от друга!';
+    document.getElementById('join-status').className='net-status err';
+    return;
+  }
+  document.getElementById('join-status').textContent='Подключение...';
+  document.getElementById('join-status').className='net-status wait';
+
+  loadPeerJS(()=>{
+    if(peer) peer.destroy();
+    isHost=false;
+    peer = new Peer({debug:0});
+    peer.on('open', ()=>{
+      conn = peer.connect('tetris-'+code, {reliable:true});
+      conn.on('open', ()=>{
+        document.getElementById('join-status').textContent='✓ Подключено!';
+        document.getElementById('join-status').className='net-status ok';
+        setupConn();
+        setTimeout(()=>startNetGame('join'), 800);
+      });
+      conn.on('error', e=>{
+        document.getElementById('join-status').textContent='Ошибка подключения';
+        document.getElementById('join-status').className='net-status err';
+      });
+    });
+    peer.on('error', e=>{
+      document.getElementById('join-status').textContent='Не удалось найти комнату';
+      document.getElementById('join-status').className='net-status err';
+    });
+  });
+}
+
+function cancelJoin() {
+  if(peer) { peer.destroy(); peer=null; }
+  conn=null;
+  showScreen('menu-screen');
+}
+
+function setupConn() {
+  if(!conn) return;
+  conn.on('data', onNetData);
+  conn.on('close', ()=>{
+    if(document.getElementById('game-screen').classList.contains('active')) {
+      alert('Соединение потеряно!');
+      quitToMenu();
+    }
+  });
+}
+
+function netSend(data) {
+  if(conn && conn.open) conn.send(JSON.stringify(data));
+}
+
+let lastNetSend=0;
+function netSendState() {
+  const now=performance.now();
+  if(now-lastNetSend<50) return; // 20 раз/с
+  lastNetSend=now;
+  if(!games[0]) return;
+  netSend({
+    type:'state',
+    board: games[0].board,
+    score: games[0].score,
+    lines: games[0].lines,
+    level: games[0].level,
+    piece: games[0].piece,
+    next: {id:games[0].next?.id, color:games[0].next?.color, shape:games[0].next?.shape},
+    gameOver: games[0].gameOver
+  });
+}
+
+function onNetData(rawData) {
+  let data;
+  try { data = JSON.parse(rawData); } catch{ return; }
+
+  if(data.type==='state' && games[1]) {
+    games[1].board = data.board;
+    games[1].score = data.score;
+    games[1].lines = data.lines;
+    games[1].level = data.level;
+    games[1].gameOver = data.gameOver;
+    // Не даём боту двигать фигуры — рисуем то что прислали
+    if(data.piece) games[1].piece = data.piece;
+    if(data.next) games[1].next = data.next;
+  }
+  if(data.type==='garbage' && games[0]) {
+    games[0].addGarbage(data.lines);
+  }
+  if(data.type==='restart') {
+    doNetRestart();
+  }
+}
+
+function startNetGame(mode) {
+  gameMode = mode;
+  gameOver=false; paused=false;
+  showScreen('game-screen');
+  document.getElementById('panel2').style.display='flex';
+  document.getElementById('vs-label').style.display='flex';
+
+  // Локальный — games[0], удалённый — games[1] (только отрисовка)
+  games[0] = new TetrisGame('canvas1','next1');
+  games[1] = new TetrisGame('canvas2','next2'); // для отрисовки чужого поля
+
+  document.getElementById('p1-label').textContent = isHost ? 'ТЫ (ХОСТ)' : 'ТЫ';
+  document.getElementById('p2-label').textContent = isHost ? 'ДРУГ' : 'ХОСТ';
+  document.getElementById('p2-label').classList.add('p2');
+  document.getElementById('wins-display').textContent=`Победы: ${wins.p1} — ${wins.p2}`;
+
+  startCountdown(()=>{ if(animId) cancelAnimationFrame(animId); lastTime=performance.now(); animId=requestAnimationFrame(gameLoop); });
+}
+
+// ═══════════════════════════════════════════════════════
+//  ДЕКОРАТИВНЫЕ ФИГУРЫ В ФОНЕ МЕНЮ
+// ═══════════════════════════════════════════════════════
+(function bgTetris() {
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0.04;z-index:0';
+  document.body.insertBefore(canvas, document.body.firstChild);
+  const ctx = canvas.getContext('2d');
+  const pieces = [];
+  function resize() { canvas.width=innerWidth; canvas.height=innerHeight; }
+  resize(); window.addEventListener('resize',resize);
+  for(let i=0;i<15;i++) {
+    const id=rand(1,7);
+    pieces.push({
+      x:Math.random()*innerWidth, y:Math.random()*innerHeight-200,
+      vy:0.3+Math.random()*0.4, vx:(Math.random()-0.5)*0.2,
+      shape:PIECES[id], color:COLORS[id], cell:rand(18,36),
+      rot:Math.random()*Math.PI*2, vrot:(Math.random()-0.5)*0.01
+    });
+  }
+  function loop() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    pieces.forEach(p=>{
+      p.y+=p.vy; p.x+=p.vx; p.rot+=p.vrot;
+      if(p.y>canvas.height+100) { p.y=-100; p.x=Math.random()*canvas.width; }
+      ctx.save();
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      p.shape.forEach((row,r)=>row.forEach((v,c)=>{
+        if(v) { ctx.fillStyle=p.color; ctx.fillRect(c*p.cell,r*p.cell,p.cell-2,p.cell-2); }
+      }));
+      ctx.restore();
+    });
+    requestAnimationFrame(loop);
+  }
+  loop();
+})();
+</script>
+</body>
+</html>
